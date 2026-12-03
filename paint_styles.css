@@ -365,4 +365,106 @@ section { display: flex; flex-direction: row; align-items: center; gap: 0.8rem; 
 .action-row .action-section { margin-left: 0; }
 
 .size-val { font-size: 0.75rem; min-width: 3em; text-align: center; color: var(--text-secondary, #ccc); white-space: nowrap; }
-.zoom-section { margin-right: 0.6rem; }
+.zoom-section { margin-right: 0.4rem; }
+
+/* 画像スタイルのサイズ調整ボタン (- 〇 12px + / 文字サイズ) */
+.stroke-section, .text-size-section {
+    gap: 0.35rem;
+    min-width: auto;
+}
+.img-adj-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: var(--text-primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: pan-x;
+    transition: background 0.15s, border-color 0.15s;
+}
+.img-adj-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.img-adj-btn:active { background: var(--accent-color); border-color: var(--accent-color); color: #fff; }
+
+.stroke-preview-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0 0.25rem;
+    min-width: 54px;
+    flex-shrink: 0;
+}
+.stroke-preview-wrap .size-val {
+    color: var(--text-primary);
+    font-weight: 500;
+    min-width: 2.4em;
+    text-align: left;
+}
+.stroke-preview-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffffff;
+    flex-shrink: 0;
+    transition: width 0.12s, height 0.12s, background-color 0.15s, box-shadow 0.15s;
+}
+.text-size-icon {
+    font-size: 0.85rem;
+    color: #ffffff;
+    flex-shrink: 0;
+    transition: color 0.15s, text-shadow 0.15s;
+}
+
+/* 45°/正・吸着 トグルボタン */
+.snap-toggle-section {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+.toggle-pill-btn {
+    height: 32px;
+    padding: 0 0.7rem;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.75);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: pan-x;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.toggle-pill-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.toggle-pill-btn.active {
+    background: rgba(52, 152, 219, 0.22);
+    border-color: #3498db;
+    color: #5dade2;
+}
+.pill-svg-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+    .img-adj-btn { width: 26px; height: 26px; font-size: 0.65rem; border-radius: 6px; }
+    .stroke-preview-wrap { min-width: 44px; gap: 0.25rem; padding: 0 0.15rem; }
+    .stroke-preview-wrap .size-val { font-size: 0.68rem; }
+    .toggle-pill-btn { height: 26px; padding: 0 0.5rem; font-size: 0.68rem; border-radius: 6px; gap: 0.25rem; }
+    .pill-svg-icon { width: 12px; height: 12px; }
+}

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>paint</title>
     <meta name="description" content="画像のアップロード、ペイント、保存ができるモダンで多機能なキャンバスアプリ。">
-    <link rel="stylesheet" href="paint_styles.css?v=15">
+    <link rel="stylesheet" href="paint_styles.css?v=16">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -84,7 +84,7 @@
                 </section>
             </div>
 
-            <!-- 3段目: 画像サイズ(拡大縮小) + ブラシサイズ -->
+            <!-- 3段目: 画像サイズ(拡大縮小) + 線の太さ + 45°/正 + 吸着 + 文字サイズ -->
             <div class="toolbar-row">
                 <section class="brush-section zoom-section">
                     <button id="btn-zoom-dec" class="size-adj-btn" title="画像を小さく"><i class="fas fa-minus"></i></button>
@@ -92,11 +92,37 @@
                     <button id="btn-zoom-inc" class="size-adj-btn" title="画像を大きく"><i class="fas fa-plus"></i></button>
                 </section>
 
-                <section class="brush-section">
-                    <button id="btn-brush-dec" class="size-adj-btn" title="ブラシを小さく"><i class="fas fa-minus"></i></button>
-                    <span id="brush-size-val" class="size-val" title="線の太さ">3px</span>
+                <section class="brush-section stroke-section">
+                    <button id="btn-brush-dec" class="img-adj-btn" title="線を細く"><i class="fas fa-minus"></i></button>
+                    <div class="stroke-preview-wrap" title="線の太さ">
+                        <span id="brush-preview-dot" class="stroke-preview-dot"></span>
+                        <span id="brush-size-val" class="size-val">3px</span>
+                    </div>
                     <input type="range" id="brush-size" min="1" max="50" value="3" title="ブラシの太さ" style="display:none;">
-                    <button id="btn-brush-inc" class="size-adj-btn" title="ブラシを大きく"><i class="fas fa-plus"></i></button>
+                    <button id="btn-brush-inc" class="img-adj-btn" title="線を太く"><i class="fas fa-plus"></i></button>
+                </section>
+
+                <section class="snap-toggle-section">
+                    <button id="btn-angle-snap" class="toggle-pill-btn" title="45°角度制限 / 正方形・正円に固定">
+                        <svg class="pill-svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 3v10h10"/>
+                            <path d="M3 13L12.5 3.5"/>
+                        </svg>
+                        <span>45°/正</span>
+                    </button>
+                    <button id="btn-magnet" class="toggle-pill-btn active" title="水平・垂直・45°への吸着を切替">
+                        <i class="fas fa-magnet"></i>
+                        <span>吸着</span>
+                    </button>
+                </section>
+
+                <section class="brush-section text-size-section">
+                    <button id="btn-text-dec" class="img-adj-btn" title="文字を小さく"><i class="fas fa-minus"></i></button>
+                    <div class="stroke-preview-wrap" title="文字の大きさ">
+                        <i class="fas fa-font text-size-icon"></i>
+                        <span id="text-size-val" class="size-val">24px</span>
+                    </div>
+                    <button id="btn-text-inc" class="img-adj-btn" title="文字を大きく"><i class="fas fa-plus"></i></button>
                 </section>
             </div>
 
@@ -132,6 +158,6 @@
         </main>
     </div>
 
-    <script src="script.js?v=33"></script>
+    <script src="script.js?v=34"></script>
 </body>
 </html>

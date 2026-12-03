@@ -24,11 +24,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnUndo     = document.getElementById('btn-undo');
     const toolBtns    = document.querySelectorAll('.tool-btn');
     const colorBtns   = document.querySelectorAll('.color-btn');
-    const brushSizeInput = document.getElementById('brush-size');
-    const brushSizeVal   = document.getElementById('brush-size-val');
+    const brushSizeInput  = document.getElementById('brush-size');
+    const brushSizeVal    = document.getElementById('brush-size-val');
+    const brushPreviewDot = document.getElementById('brush-preview-dot');
+    const btnAngleSnap    = document.getElementById('btn-angle-snap');
+    const btnMagnet       = document.getElementById('btn-magnet');
+    const textSizeVal     = document.getElementById('text-size-val');
+    const textSizeIcon    = document.querySelector('.text-size-icon');
 
     // === State ===
     let currentTool = 'pencil', currentColor = '#ffffff', currentSize = 3;
+    let currentTextSize = Math.max(8, Math.min(120, parseInt(localStorage.getItem('paint-text-size') || '24', 10) || 24));
+    let isAngleConstrain = false;
+    let isMagnetEnabled = localStorage.getItem('paint-magnet') !== '0';
     let isDrawing = false, startX = 0, startY = 0, lastPos = {x:0, y:0};
     let currentPath = []; // ペンシル描画中の点列
     let rectSubMode = 'auto'; // 'auto' | 'line' | 'rect'
@@ -36,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let rafPending = false; // requestAnimationFrame 管理フラグ
     let pendingPreview = null; // rAF で描画する最新プレビュー
     let activeTextCommit = null; // テキスト入力中の確定関数
+    let activeTextUpdateSize = null; // テキスト入力中のフォントサイズ更新関数
 
     // Panning & Momentum (Transform-based)
     let isPanning = false; 
@@ -449,7 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function getTextBounds(s) {
-        const fontSize = s.size * 4;
+        const fontSize = s.fontSize || (s.size * 4);
         const lineH = fontSize * 1.2;
         const lines = s.text.split('\n');
         ctx.save();
@@ -665,10 +674,11 @@ document.addEventListener('DOMContentLoaded', () => {
         input.rows = 1;
         const container = document.getElementById('canvas-container');
         const scaleX = canvas.offsetWidth / canvas.width;
-        const fontSize = currentSize * 4 * scaleX;
+        let activeTextSize = currentTextSize;
+        const getScaledFontSize = () => activeTextSize * scaleX;
         Object.assign(input.style, {
             position:'absolute', left:`${x*scaleX}px`, top:`${y*(canvas.offsetHeight/canvas.height)}px`,
-            font:`${fontSize}px Inter,sans-serif`, color:currentColor,
+            font:`${getScaledFontSize()}px Inter,sans-serif`, color:currentColor,
             background:'rgba(30,30,35,0.9)', border:'2px solid '+currentColor,
             borderRadius:'4px', outline:'none', zIndex:'1000',
             padding:'4px 8px', minWidth:'4em', resize:'none', overflow:'hidden', whiteSpace:'pre',
@@ -676,7 +686,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         container.appendChild(input);
         const msr = document.createElement('span');
-        msr.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${fontSize}px Inter,sans-serif;padding:4px 8px;left:-9999px;top:-9999px;`;
+        msr.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${getScaledFontSize()}px Inter,sans-serif;padding:4px 8px;left:-9999px;top:-9999px;`;
         document.body.appendChild(msr);
         function resize() {
             const lines = input.value ? input.value.split('\n') : ['\u00A0'];
@@ -691,7 +701,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let done = false;
         const outside = e => {
-            if (e.target !== input) finish();
+            if (e.target === input) return;
+            if (e.target.closest && e.target.closest('.text-size-section')) return;
+            finish();
         };
         const cleanup = () => {
             document.removeEventListener('mousedown', outside);
@@ -699,6 +711,16 @@ document.addEventListener('DOMContentLoaded', () => {
             msr.remove();
             input.remove();
             if (activeTextCommit === finish) activeTextCommit = null;
+            if (activeTextUpdateSize === updateSize) activeTextUpdateSize = null;
+        };
+        const updateSize = (newSize) => {
+            if (done) return;
+            activeTextSize = newSize;
+            const fs = getScaledFontSize();
+            input.style.font = `${fs}px Inter,sans-serif`;
+            msr.style.font = `${fs}px Inter,sans-serif`;
+            resize();
+            input.focus();
         };
         const finish = () => {
             if (done) return;
@@ -707,7 +729,7 @@ document.addEventListener('DOMContentLoaded', () => {
             cleanup();
             if (val && val !== input.placeholder) {
                 // テキストをシェイプオブジェクトとして格納（移動可能）
-                shapes.push({ type:'text', text:val, x, y:y+currentSize*3, color:currentColor, size:currentSize });
+                shapes.push({ type:'text', text:val, x, y:y+activeTextSize*0.75, color:currentColor, fontSize:activeTextSize, size:activeTextSize/4 });
                 shapesCacheValid = false;
                 composite(); saveUndoState();
             }
@@ -718,6 +740,7 @@ document.addEventListener('DOMContentLoaded', () => {
             cleanup();
         };
         activeTextCommit = finish;
+        activeTextUpdateSize = updateSize;
 
         input.addEventListener('keydown', e => {
             if (e.key==='Enter' && e.ctrlKey) { e.preventDefault(); finish(); }
@@ -798,8 +821,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // 45°刻みに角度を制限
+    function snapAngle45(x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 1) return { x: x2, y: y2, snapped: null };
+        const angle = Math.atan2(dy, dx);
+        const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+        return {
+            x: x1 + Math.cos(snappedAngle) * dist,
+            y: y1 + Math.sin(snappedAngle) * dist,
+            snapped: 'angle45'
+        };
+    }
+
     // 弱めのマグネット（水平・垂直への吸着）
     function applyMagnet(x1, y1, x2, y2, allowDiagonal = false) {
+        if (!isMagnetEnabled) return { x: x2, y: y2, snapped: null };
         const dx = x2 - x1;
         const dy = y2 - y1;
         const screenDx = Math.abs(dx) * viewScale;
@@ -842,9 +881,14 @@ document.addEventListener('DOMContentLoaded', () => {
         return { x: x2, y: y2, snapped: null };
     }
 
+    function getLineEndPoint(x1, y1, x2, y2, allowDiagonal, isShift) {
+        if (isShift || isAngleConstrain) return snapAngle45(x1, y1, x2, y2);
+        return applyMagnet(x1, y1, x2, y2, allowDiagonal);
+    }
+
     function makeRectShape(x1, y1, x2, y2, isShift) {
         let w = x2 - x1, h = y2 - y1;
-        if (isShift) {
+        if (isShift || isAngleConstrain) {
             const side = Math.max(Math.abs(w), Math.abs(h));
             w = (w < 0 ? -1 : 1) * side;
             h = (h < 0 ? -1 : 1) * side;
@@ -863,10 +907,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return null;
     }
 
-    // 丸(楕円): ドラッグ範囲を外接矩形とする。Shift で正円
+    // 丸(楕円): ドラッグ範囲を外接矩形とする。Shift または 45°/正 で正円
     function makeCircleShape(x1, y1, x2, y2, isShift) {
         let w = x2 - x1, h = y2 - y1;
-        if (isShift) {
+        if (isShift || isAngleConstrain) {
             const side = Math.max(Math.abs(w), Math.abs(h));
             w = (w < 0 ? -1 : 1) * side; h = (h < 0 ? -1 : 1) * side;
         }
@@ -886,9 +930,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (rawDist < 4) return null;
 
-        // Altキーまたは直線固定モードなら直線（マグネット吸着を使う）
+        // Altキーまたは直線固定モードなら直線（マグネット吸着 / 45°制限を使う）
         if (isAlt || rectSubMode === 'line') {
-            const mag = applyMagnet(startX, startY, px, py, false);
+            const mag = getLineEndPoint(startX, startY, px, py, false, isShift);
             return { type: 'line', x1: startX, y1: startY, x2: mag.x, y2: mag.y, color: currentColor, size: currentSize };
         }
 
@@ -906,15 +950,17 @@ document.addEventListener('DOMContentLoaded', () => {
             return makeRectShape(startX, startY, px, py, isShift);
         }
 
-        // 片方の軸がごく小さい（6px未満）場合のみ、真横・真縦に引いたときに直線へ吸着する
-        // 1. 横に引いていて縦のブレがごく小さい場合 → 水平線（直線）
-        if (rawDy < RECT_LOCK_THRESHOLD && rawDx > 18) {
-            return { type: 'line', x1: startX, y1: startY, x2: px, y2: startY, color: currentColor, size: currentSize };
-        }
+        // 吸着ON時のみ、片方の軸がごく小さい（6px未満）場合に真横・真縦の直線へ吸着する
+        if (isMagnetEnabled) {
+            // 1. 横に引いていて縦のブレがごく小さい場合 → 水平線（直線）
+            if (rawDy < RECT_LOCK_THRESHOLD && rawDx > 18) {
+                return { type: 'line', x1: startX, y1: startY, x2: px, y2: startY, color: currentColor, size: currentSize };
+            }
 
-        // 2. 縦に引いていて横のブレがごく小さい場合 → 垂直線（直線）
-        if (rawDx < RECT_LOCK_THRESHOLD && rawDy > 18) {
-            return { type: 'line', x1: startX, y1: startY, x2: startX, y2: py, color: currentColor, size: currentSize };
+            // 2. 縦に引いていて横のブレがごく小さい場合 → 垂直線（直線）
+            if (rawDx < RECT_LOCK_THRESHOLD && rawDy > 18) {
+                return { type: 'line', x1: startX, y1: startY, x2: startX, y2: py, color: currentColor, size: currentSize };
+            }
         }
 
         // 3. それ以外（斜めにドラッグした場合など） → 四角形（ボックス）を描画
@@ -969,7 +1015,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentTool === 'pencil') {
             schedulePreview({ type:'pencil', points:currentPath, color:currentColor, size:currentSize });
         } else if (currentTool === 'line') {
-            const mag = applyMagnet(startX, startY, pos.x, pos.y, true);
+            const mag = getLineEndPoint(startX, startY, pos.x, pos.y, true, e.shiftKey);
             schedulePreview({ type:'line', x1:startX, y1:startY, x2:mag.x, y2:mag.y, color:currentColor, size:currentSize });
         } else if (currentTool === 'rect') {
             const shape = getRectOrLineShape(pos.x, pos.y, e.altKey, e.shiftKey);
@@ -1008,7 +1054,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             currentPath = [];
         } else if (currentTool === 'line') {
-            const mag = applyMagnet(startX, startY, lastPos.x, lastPos.y, true);
+            const mag = getLineEndPoint(startX, startY, lastPos.x, lastPos.y, true, lastKeyModifiers.shift);
             if (mag.x !== startX || mag.y !== startY) {
                 shapes.push({ type:'line', x1:startX, y1:startY, x2:mag.x, y2:mag.y, color:currentColor, size:currentSize });
                 shapesCacheValid = false;
@@ -1222,18 +1268,70 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    function updateColorLinkedUI() {
+        const isDark = currentColor.toLowerCase() === '#1e1e1e' || currentColor.toLowerCase() === '#000000';
+        if (textSizeIcon) {
+            textSizeIcon.style.color = currentColor;
+            // 黒などの暗色選択時も背景に埋もれないよう薄い輪郭を付ける
+            textSizeIcon.style.textShadow = isDark ? '0 0 3px rgba(255, 255, 255, 0.75)' : 'none';
+        }
+        if (brushPreviewDot) {
+            brushPreviewDot.style.backgroundColor = currentColor;
+            brushPreviewDot.style.boxShadow = isDark ? '0 0 0 1px rgba(255, 255, 255, 0.55)' : 'none';
+        }
+    }
+
     colorBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             colorBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             currentColor = btn.dataset.color;
+            updateColorLinkedUI();
         });
     });
+    updateColorLinkedUI();
+
+    function updateBrushUI() {
+        brushSizeVal.innerText = `${currentSize}px`;
+        if (brushPreviewDot) {
+            const dotSize = Math.max(4, Math.min(18, 3 + currentSize * 0.55));
+            brushPreviewDot.style.width = `${dotSize}px`;
+            brushPreviewDot.style.height = `${dotSize}px`;
+        }
+    }
 
     brushSizeInput.addEventListener('input', e => {
         currentSize = parseInt(e.target.value);
-        brushSizeVal.innerText = `${currentSize}px`;
+        updateBrushUI();
     });
+    updateBrushUI();
+
+    function updateTextSizeUI() {
+        if (textSizeVal) textSizeVal.textContent = `${currentTextSize}px`;
+    }
+    function setTextSize(newSize) {
+        currentTextSize = Math.max(8, Math.min(120, newSize));
+        localStorage.setItem('paint-text-size', String(currentTextSize));
+        updateTextSizeUI();
+        if (activeTextUpdateSize) activeTextUpdateSize(currentTextSize);
+    }
+    updateTextSizeUI();
+
+    if (btnAngleSnap) {
+        btnAngleSnap.classList.toggle('active', isAngleConstrain);
+        btnAngleSnap.addEventListener('click', () => {
+            isAngleConstrain = !isAngleConstrain;
+            btnAngleSnap.classList.toggle('active', isAngleConstrain);
+        });
+    }
+    if (btnMagnet) {
+        btnMagnet.classList.toggle('active', isMagnetEnabled);
+        btnMagnet.addEventListener('click', () => {
+            isMagnetEnabled = !isMagnetEnabled;
+            localStorage.setItem('paint-magnet', isMagnetEnabled ? '1' : '0');
+            btnMagnet.classList.toggle('active', isMagnetEnabled);
+        });
+    }
 
     // 画像の拡大縮小ボタン (表示エリア中央を基準)
     function stepZoom(factor) {
@@ -1252,6 +1350,10 @@ document.addEventListener('DOMContentLoaded', () => {
         brushSizeInput.value = Math.min(50, parseInt(brushSizeInput.value) + 1);
         brushSizeInput.dispatchEvent(new Event('input'));
     });
+    const btnTextDec = document.getElementById('btn-text-dec');
+    const btnTextInc = document.getElementById('btn-text-inc');
+    if (btnTextDec) btnTextDec.addEventListener('click', () => setTextSize(currentTextSize - 2));
+    if (btnTextInc) btnTextInc.addEventListener('click', () => setTextSize(currentTextSize + 2));
 
     btnUpload.addEventListener('click', () => imageInput.click());
     imageInput.addEventListener('change', e => {
