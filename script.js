@@ -62,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let isDragging = false, hasMovedShape = false, dragStartX = 0, dragStartY = 0;
     let undoStack = [];
     const MAX_UNDO = 30;
+    let editedSinceSave = false; // 表示中ページに未保存の編集があるか
     let backgroundImage = null, currentZoom = 1.0;
     let bgOpacity = 1.0;
     const OPACITY_STEPS = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0];
@@ -295,6 +296,7 @@ document.addEventListener('DOMContentLoaded', () => {
         undoStack = [];
         updateBaseSnapshot();
         saveUndoState();
+        editedSinceSave = false;
         composite(); 
     }
     initCanvas();
@@ -541,6 +543,7 @@ document.addEventListener('DOMContentLoaded', () => {
             shapes: cloneShapes(shapes)
         });
         if (undoStack.length > MAX_UNDO) undoStack.shift();
+        editedSinceSave = true;
         shapesCacheValid = false;
         updateUndoBtn();
     }
@@ -556,6 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
             lastBaseImageData = p.base;
         }
         shapes = cloneShapes(p.shapes);
+        editedSinceSave = true;
         selectedShape = null;
         shapesCacheValid = false;
         composite();
@@ -1094,7 +1098,7 @@ document.addEventListener('DOMContentLoaded', () => {
             base: cloneID(baseCtx.getImageData(0, 0, baseCanvas.width, baseCanvas.height)),
             baseVer: baseVersion,
             lastBase: lastBaseImageData,
-            shapes, undoStack
+            shapes, undoStack, edited: editedSinceSave
         };
     }
     function updatePagerUI() {
@@ -1127,7 +1131,7 @@ document.addEventListener('DOMContentLoaded', () => {
             baseCtx.putImageData(cloneID(st.base), 0, 0);
             baseVersion = st.baseVer !== undefined ? st.baseVer : baseVersion + 1;
             lastBaseImageData = st.lastBase || cloneID(st.base);
-            shapes = st.shapes; undoStack = st.undoStack; selectedShape = null; currentPath = [];
+            shapes = st.shapes; undoStack = st.undoStack; editedSinceSave = !!st.edited; selectedShape = null; currentPath = [];
             fitToScreen();
             shapesCacheValid = false;
             updateUndoBtn();
@@ -1160,6 +1164,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 undoStack = [];
                 updateBaseSnapshot();
                 saveUndoState();
+                editedSinceSave = false; // 読み込み直後は未編集
                 composite();
                 dropZone.classList.add('hidden');
             };
@@ -1167,11 +1172,25 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         reader.readAsDataURL(pg.file);
     }
+    // 未保存の編集があるか（全ページ + 入力途中のテキスト）
+    function hasUnsavedEdits() {
+        const input = document.getElementById('temp-text-input');
+        if (input && input.value) return true;
+        if (editedSinceSave && shapes.length > 0) return true;
+        return pages.some((pg, i) => i !== pageIdx && pg.state && pg.state.edited && pg.state.shapes.length > 0);
+    }
+    // ページを閉じる・再読み込みする前に警告
+    window.addEventListener('beforeunload', e => {
+        if (!hasUnsavedEdits()) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
     // files: FileList/配列。画像のみ抽出し、名前順で読み込む(複数・フォルダ対応)
     function handleImages(files) {
         const list = Array.from(files || []).filter(f => f.type.startsWith('image/') ||
             /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(f.name));
         if (!list.length) return;
+        if (hasUnsavedEdits() && !confirm('保存していない編集があります。破棄して新しい画像を開きますか？')) return;
         list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
         stashCurrentPage();
         pages = list.map(file => ({ file, state: null }));
@@ -1195,6 +1214,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const a = document.createElement('a');
         a.download = `paint-edit-${Date.now()}.png`;
         a.href = dataUrl; a.click();
+        editedSinceSave = false;
     }
 
     function clearCanvas() {
