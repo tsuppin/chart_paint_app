@@ -22,6 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnSave     = document.getElementById('btn-save');
     const btnClear    = document.getElementById('btn-clear');
     const btnUndo     = document.getElementById('btn-undo');
+    const btnRedo     = document.getElementById('btn-redo');
+    const btnDeleteShape = document.getElementById('btn-delete-shape');
     const toolBtns    = document.querySelectorAll('.tool-btn');
     const colorBtns   = document.querySelectorAll('.color-btn');
     const brushSizeInput  = document.getElementById('brush-size');
@@ -32,11 +34,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const textSizeVal     = document.getElementById('text-size-val');
     const textSizeIcon    = document.querySelector('.text-size-icon');
 
+    // localStorage が使えない環境（ブロック設定・一部の WebView）でも動くようにする
+    const store = {
+        get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+        set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 保存できなくても続行 */ } }
+    };
+
     // === State ===
     let currentTool = 'pencil', currentColor = '#ffffff', currentSize = 3;
-    let currentTextSize = Math.max(8, Math.min(120, parseInt(localStorage.getItem('paint-text-size') || '24', 10) || 24));
+    let currentTextSize = Math.max(8, Math.min(120, parseInt(store.get('paint-text-size') || '24', 10) || 24));
     let isAngleConstrain = false;
-    let isMagnetEnabled = localStorage.getItem('paint-magnet') !== '0';
+    let isMagnetEnabled = store.get('paint-magnet') !== '0';
     let isDrawing = false, startX = 0, startY = 0, lastPos = {x:0, y:0};
     let currentPath = []; // ペンシル描画中の点列
     let rectSubMode = 'auto'; // 'auto' | 'line' | 'rect'
@@ -60,11 +68,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // text:   { type:'text',   text,x,y,     color, size }
     let shapes = [], selectedShape = null;
     let isDragging = false, hasMovedShape = false, dragStartX = 0, dragStartY = 0;
-    let undoStack = [];
+    let undoStack = [], redoStack = [];
     const MAX_UNDO = 30;
     let editedSinceSave = false; // 表示中ページに未保存の編集があるか
     let backgroundImage = null, currentZoom = 1.0;
     let bgOpacity = 1.0;
+    let pageReady = true;  // false = 画像の読み込み中または読み込み失敗（編集不可）
+    let sizeUnit = 1;      // 大きい画像を縮小表示する時、線や文字が細くなりすぎないようにする倍率
+    let dragOrigin = null; // 移動開始時のシェイプ（2本指操作になったら元に戻す）
+    let pendingTap = null; // 塗りつぶし・テキストのタップ候補（指を離した時に実行）
+    let lastFit = null, lastAreaW = 0;
+    const MIN_ZOOM = 0.05, MAX_ZOOM = 8.0;
+    const penSize = () => currentSize * sizeUnit;
     const OPACITY_STEPS = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0];
 
     // === グリッド（表示専用オーバーレイ。保存画像には含まれない） ===
@@ -73,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnGrid = document.getElementById('btn-grid');
     const GRID_SIZE = 10;         // 細線の間隔 (キャンバス px)
     const GRID_MAJOR_EVERY = 5;   // 太線を何マスごとに引くか（10px × 5 = 50px）
-    let showGrid = localStorage.getItem('paint-show-grid') === '1';
+    let showGrid = store.get('paint-show-grid') === '1';
     let gridDrawnW = 0, gridDrawnH = 0;
 
     // キャンバスサイズが変わった時だけグリッドを再描画
@@ -109,7 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function setGridVisible(v) {
         showGrid = v;
-        localStorage.setItem('paint-show-grid', v ? '1' : '0');
+        store.set('paint-show-grid', v ? '1' : '0');
         if (gridCanvas) gridCanvas.classList.toggle('hidden', !v);
         if (btnGrid) btnGrid.classList.toggle('active', v);
         if (v) { gridDrawnW = gridDrawnH = 0; ensureGrid(); }
@@ -122,8 +137,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // === パフォーマンス最適化用 ===
     let shapesCacheValid = false;       // shapesCache が最新かどうか
     const parseColorCache = {};         // 色文字列 → {r,g,b,a} のキャッシュ
-    let lastBaseImageData = null;       // baseCanvas の ImageData 共有参照
-    let baseVersion = 0;                // baseCanvas の変更バージョン
 
     // === Transform ===
     function applyTransform() {
@@ -135,7 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function setZoom(z, screenX, screenY) {
         const oldS = viewScale;
-        viewScale = Math.max(0.1, Math.min(8.0, z));
+        viewScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
         currentZoom = viewScale;
         if (screenX !== undefined && screenY !== undefined && oldS > 0) {
             const container = document.getElementById('canvas-container');
@@ -170,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // スマホ: 画面横幅に合わせて大きく表示（左右余白各8px）
                 // 画面中央に寄らず、左上からドカンと大きく表示される
                 scale = (areaW - 16) / canvas.width;
-                scale = Math.max(0.2, Math.min(2.0, scale));
+                scale = Math.max(MIN_ZOOM, Math.min(2.0, scale));
                 viewScale = currentZoom = scale;
                 // 画郭の左上にピッタリ配置
                 viewX = 8;
@@ -211,6 +224,37 @@ document.addEventListener('DOMContentLoaded', () => {
         velY = 0;
         stopMomentum();
         applyTransform();
+        lastAreaW = areaW;
+        lastFit = { x: viewX, y: viewY, s: viewScale };
+    }
+
+    // 画面の回転などで幅が変わった時: 未操作なら合わせ直し、操作済みなら見ている中心を保つ
+    function handleAreaResize() {
+        const area = document.querySelector('.canvas-area');
+        const w = area ? area.clientWidth : 0;
+        if (!w || w === lastAreaW) return; // 高さだけの変化（ソフトキーボード等）は無視
+        if (lastFit && viewX === lastFit.x && viewY === lastFit.y && viewScale === lastFit.s) {
+            fitToScreen();
+        } else {
+            viewX += (w - lastAreaW) / 2;
+            lastAreaW = w;
+            applyTransform();
+        }
+    }
+
+    // ツールステータス欄に一時メッセージを出す
+    function showStatus(text, ms) {
+        const el = document.getElementById('tool-status');
+        if (!el) return;
+        el.innerText = text;
+        clearTimeout(statusTimeout);
+        statusTimeout = setTimeout(updateToolStatusUI, ms);
+    }
+    function showPageMessage(text) {
+        const el = document.getElementById('page-message');
+        if (!el) return;
+        el.textContent = text || '';
+        el.classList.toggle('hidden', !text);
     }
 
     // === 透過制御 ===
@@ -241,12 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // ツールステータスに透過度を一時表示
         const pct = Math.round(bgOpacity * 100);
-        const el = document.getElementById('tool-status');
-        if (el) {
-            el.innerText = `透過度: ${pct}%`;
-            clearTimeout(statusTimeout);
-            statusTimeout = setTimeout(updateToolStatusUI, 1600);
-        }
+        showStatus(`透過度: ${pct}%`, 1600);
     }
 
     function cycleBackgroundOpacity() {
@@ -294,7 +333,6 @@ document.addEventListener('DOMContentLoaded', () => {
         fitToScreen();
         shapesCacheValid = false;
         undoStack = [];
-        updateBaseSnapshot();
         saveUndoState();
         editedSinceSave = false;
         composite(); 
@@ -308,20 +346,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!preview) pendingPreview = null;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        // 背景描画: 画像がある場合は白塗りをせず透過度付きで描画（白くならず自然に透ける）
-        if (backgroundImage) {
-            if (bgOpacity > 0) {
-                if (bgOpacity < 1.0) {
-                    ctx.save();
-                    ctx.globalAlpha = bgOpacity;
-                    ctx.drawImage(backgroundImage, 0, 0, canvas.width, canvas.height);
-                    ctx.restore();
-                } else {
-                    ctx.drawImage(backgroundImage, 0, 0, canvas.width, canvas.height);
-                }
-            }
-        } else {
+        // 背景描画: baseCanvas は表示サイズに縮小済みの背景（画像がなければ白紙）
+        if (bgOpacity > 0) {
+            ctx.globalAlpha = bgOpacity;
             ctx.drawImage(baseCanvas, 0, 0);
+            ctx.globalAlpha = 1;
         }
 
         // キャッシュが無効なら再構築（selectedShape は除外）
@@ -346,6 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // グリッド（サイズ変更時のみ再描画）
         ensureGrid();
+        if (btnDeleteShape) btnDeleteShape.classList.toggle('hidden', !selectedShape);
     }
 
     // === rAF スロットル付きプレビュー描画 ===
@@ -525,47 +555,50 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // === Undo ===
-    function cloneID(id) { return new ImageData(new Uint8ClampedArray(id.data), id.width, id.height); }
-    function cloneShapes(arr) {
-        return arr.map(s => s.type === 'pencil' ? {...s, points: s.points.map(p=>({...p}))} : {...s});
-    }
-
-    // baseCanvas が変更されたときだけ ImageData をスナップショット
-    function updateBaseSnapshot() {
-        baseVersion++;
-        lastBaseImageData = cloneID(baseCtx.getImageData(0, 0, baseCanvas.width, baseCanvas.height));
-    }
+    // 点列 points は書き換えず差し替えるだけなので、履歴間で共有してよい
+    function cloneShapes(arr) { return arr.map(s => ({...s})); }
 
     function saveUndoState() {
-        undoStack.push({
-            base: lastBaseImageData,  // 共有参照（base が変わらない限りコピー不要）
-            baseVer: baseVersion,
-            shapes: cloneShapes(shapes)
-        });
+        undoStack.push(cloneShapes(shapes));
         if (undoStack.length > MAX_UNDO) undoStack.shift();
+        redoStack = [];
         editedSinceSave = true;
         shapesCacheValid = false;
         updateUndoBtn();
     }
 
-    function undo() {
-        if (undoStack.length <= 1) return;
-        undoStack.pop();
-        const p = undoStack[undoStack.length - 1];
-        // base が異なるバージョンの場合のみ復元
-        if (p.baseVer !== baseVersion) {
-            baseCtx.putImageData(cloneID(p.base), 0, 0);
-            baseVersion = p.baseVer;
-            lastBaseImageData = p.base;
-        }
-        shapes = cloneShapes(p.shapes);
+    function restoreShapes(snapshot) {
+        shapes = cloneShapes(snapshot);
         editedSinceSave = true;
         selectedShape = null;
+        isDragging = false;
         shapesCacheValid = false;
         composite();
         updateUndoBtn();
     }
-    function updateUndoBtn() { if (btnUndo) btnUndo.disabled = undoStack.length <= 1; }
+    function undo() {
+        if (undoStack.length <= 1) return;
+        redoStack.push(undoStack.pop());
+        restoreShapes(undoStack[undoStack.length - 1]);
+    }
+    function redo() {
+        if (!redoStack.length) return;
+        undoStack.push(redoStack.pop());
+        restoreShapes(undoStack[undoStack.length - 1]);
+    }
+    function updateUndoBtn() {
+        if (btnUndo) btnUndo.disabled = undoStack.length <= 1;
+        if (btnRedo) btnRedo.disabled = redoStack.length === 0;
+    }
+
+    function deleteSelected() {
+        if (!selectedShape) return;
+        shapes = shapes.filter(s => s !== selectedShape);
+        selectedShape = null;
+        isDragging = false;
+        shapesCacheValid = false;
+        composite(); saveUndoState();
+    }
 
     // === Hit Test ===
     function distToSeg(px, py, x1, y1, x2, y2) {
@@ -575,80 +608,73 @@ document.addEventListener('DOMContentLoaded', () => {
         return Math.hypot(px-(x1+t*dx), py-(y1+t*dy));
     }
 
+    // 当たり判定の許容距離: 表示倍率によらず画面上で約14pxになるようにする
+    function hitTolerance(s) { return Math.max(s.size / 2 + 10 / viewScale, 14 / viewScale); }
+
+    function rectEdgeDist(s, px, py) {
+        const { x, y, w, h } = s;
+        return Math.min(
+            distToSeg(px, py, x, y, x + w, y),
+            distToSeg(px, py, x + w, y, x + w, y + h),
+            distToSeg(px, py, x + w, y + h, x, y + h),
+            distToSeg(px, py, x, y + h, x, y)
+        );
+    }
+    // 楕円の輪郭までの距離（64分割の折れ線で近似）
+    function ellipseEdgeDist(s, px, py) {
+        const rx = s.w / 2, ry = s.h / 2, cx = s.x + rx, cy = s.y + ry, n = 64;
+        let best = Infinity, x0 = cx + rx, y0 = cy;
+        for (let i = 1; i <= n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            const x1 = cx + rx * Math.cos(a), y1 = cy + ry * Math.sin(a);
+            best = Math.min(best, distToSeg(px, py, x0, y0, x1, y1));
+            x0 = x1; y0 = y1;
+        }
+        return best;
+    }
+    function edgeDist(s, px, py) {
+        return s.type === 'rect' ? rectEdgeDist(s, px, py) : ellipseEdgeDist(s, px, py);
+    }
+    function isInsideShape(s, px, py) {
+        if (s.type === 'rect') return px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h;
+        const rx = Math.max(s.w / 2, 1), ry = Math.max(s.h / 2, 1);
+        return Math.hypot((px - s.x - s.w / 2) / rx, (py - s.y - s.h / 2) / ry) <= 1;
+    }
+
     function hitTest(px, py) {
         for (let i = shapes.length - 1; i >= 0; i--) {
             const s = shapes[i];
-            const thr = Math.max(s.size / 2 + 10, 14);
+            const thr = hitTolerance(s);
 
             if (s.type === 'pencil') {
-                const step = Math.max(1, Math.floor(s.points.length / 80));
-                for (let j = 0; j < s.points.length - 1; j += step) {
-                    const nextIdx = Math.min(j + step, s.points.length - 1);
-                    if (distToSeg(px, py, s.points[j].x, s.points[j].y, s.points[nextIdx].x, s.points[nextIdx].y) <= thr) return s;
+                for (let j = 0; j < s.points.length - 1; j++) {
+                    const p = s.points[j], q = s.points[j + 1];
+                    if (distToSeg(px, py, p.x, p.y, q.x, q.y) <= thr) return s;
                 }
             } else if (s.type === 'line') {
                 if (distToSeg(px, py, s.x1, s.y1, s.x2, s.y2) <= thr) return s;
-            } else if (s.type === 'rect') {
-                const { x, y, w, h } = s;
-                const edges = [
-                    [x, y, x + w, y],
-                    [x + w, y, x + w, y + h],
-                    [x + w, y + h, x, y + h],
-                    [x, y + h, x, y]
-                ];
-                if (edges.some(([x1, y1, x2, y2]) => distToSeg(px, py, x1, y1, x2, y2) <= thr)) return s;
-                if (s.fill && px >= x && px <= x + w && py >= y && py <= y + h) return s;
-            } else if (s.type === 'circle') {
-                const cx = s.x + s.w / 2, cy = s.y + s.h / 2, rx = Math.max(s.w / 2, 1), ry = Math.max(s.h / 2, 1);
-                const d = Math.hypot((px - cx) / rx, (py - cy) / ry); // 1 = 輪郭上
-                const edgeTol = thr / Math.min(rx, ry);
-                if (s.fill ? d <= 1 + edgeTol : Math.abs(d - 1) <= edgeTol) return s;
+            } else if (s.type === 'rect' || s.type === 'circle') {
+                if (s.fill && isInsideShape(s, px, py)) return s;
+                if (edgeDist(s, px, py) <= thr) return s;
             } else if (s.type === 'text') {
-                const { fontSize, width: estW, height: h } = getTextBounds(s);
-                if (px >= s.x-14 && px <= s.x+estW+14 && py >= s.y-fontSize-14 && py <= s.y+h+14) return s;
+                const { fontSize, width, height } = getTextBounds(s);
+                const pad = 14 / viewScale, top = s.y - fontSize;
+                if (px >= s.x - pad && px <= s.x + width + pad && py >= top - pad && py <= top + height + pad) return s;
             }
         }
         return null;
     }
 
-    // 塗りつぶしツール用: クリック位置 (px, py) の内側または輪郭上にある四角・丸を探す
+    // 塗りつぶしツール用: (px, py) を含む一番小さい四角・丸を返す（なければ輪郭が近いもの）
     function findShapeToFill(px, py) {
-        const candidates = [];
-        for (let i = shapes.length - 1; i >= 0; i--) {
-            const s = shapes[i];
-            if (s.type !== 'rect' && s.type !== 'circle') continue;
-            const thr = Math.max(s.size / 2 + 10, 14);
-
-            if (s.type === 'rect') {
-                const { x, y, w, h } = s;
-                const inside = px >= x && px <= x + w && py >= y && py <= y + h;
-                const onEdge = !inside && [
-                    [x, y, x + w, y],
-                    [x + w, y, x + w, y + h],
-                    [x + w, y + h, x, y + h],
-                    [x, y + h, x, y]
-                ].some(([x1, y1, x2, y2]) => distToSeg(px, py, x1, y1, x2, y2) <= thr);
-                if (inside || onEdge) candidates.push(s);
-            } else if (s.type === 'circle') {
-                const cx = s.x + s.w / 2, cy = s.y + s.h / 2, rx = Math.max(s.w / 2, 1), ry = Math.max(s.h / 2, 1);
-                const d = Math.hypot((px - cx) / rx, (py - cy) / ry);
-                const edgeTol = thr / Math.min(rx, ry);
-                if (d <= 1 + edgeTol) candidates.push(s);
-            }
-        }
-        if (candidates.length === 0) return null;
-
-        // まだ塗りつぶされていない（ふちだけの）図形を優先し、入れ子の場合は内側の小さい図形を優先
-        const unfilled = candidates.filter(s => !s.fill);
-        if (unfilled.length > 0) {
-            return unfilled.reduce((best, cur) => (cur.w * cur.h < best.w * best.h ? cur : best), unfilled[0]);
-        }
-        // すべて塗りつぶし済みの場合は、異なる色の図形があれば面積最小のものを返す（色の塗り替え用）
-        const diffColor = candidates.filter(s => (s.fillColor || s.color) !== currentColor);
-        if (diffColor.length > 0) {
-            return diffColor.reduce((best, cur) => (cur.w * cur.h < best.w * best.h ? cur : best), diffColor[0]);
-        }
-        return null;
+        const closed = shapes.filter(s => s.type === 'rect' || s.type === 'circle');
+        let candidates = closed.filter(s => isInsideShape(s, px, py));
+        if (!candidates.length) candidates = closed.filter(s => edgeDist(s, px, py) <= hitTolerance(s));
+        if (!candidates.length) return null;
+        // 同じ面積なら手前（後に描いた方）を優先
+        const target = candidates.reduce((best, cur) => (cur.w * cur.h <= best.w * best.h ? cur : best));
+        if (target.fill && (target.fillColor || target.color) === currentColor) return null; // 既に同じ色
+        return target;
     }
 
     function fillShapeAt(px, py) {
@@ -656,6 +682,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!target) return false;
         target.fill = true;
         target.fillColor = currentColor;
+        // 外側の図形を塗った時、中にある四角・丸が隠れないように背面へ回す
+        const idx = shapes.indexOf(target);
+        const inner = shapes.findIndex((s, i) => i < idx && (s.type === 'rect' || s.type === 'circle') &&
+            s.x >= target.x && s.y >= target.y &&
+            s.x + s.w <= target.x + target.w && s.y + s.h <= target.y + target.h);
+        if (inner !== -1) { shapes.splice(idx, 1); shapes.splice(inner, 0, target); }
         shapesCacheValid = false;
         composite();
         saveUndoState();
@@ -678,29 +710,31 @@ document.addEventListener('DOMContentLoaded', () => {
         input.rows = 1;
         const container = document.getElementById('canvas-container');
         const scaleX = canvas.offsetWidth / canvas.width;
-        let activeTextSize = currentTextSize;
+        let activeTextSize = currentTextSize * sizeUnit;
         const getScaledFontSize = () => activeTextSize * scaleX;
         Object.assign(input.style, {
-            position:'absolute', left:`${x*scaleX}px`, top:`${y*(canvas.offsetHeight/canvas.height)}px`,
-            font:`${getScaledFontSize()}px Inter,sans-serif`, color:currentColor,
-            background:'rgba(30,30,35,0.9)', border:'2px solid '+currentColor,
+            // 枠と余白の分だけずらし、確定後の文字と同じ位置に見せる
+            position:'absolute', left:`${(x-10*sizeUnit)*scaleX}px`, top:`${(y-6*sizeUnit)*scaleX}px`,
+            font:`${getScaledFontSize()}px/1.2 Inter,sans-serif`, color:currentColor,
+            background:'rgba(30,30,35,0.9)', border:`${2*sizeUnit}px solid ${currentColor}`,
             borderRadius:'4px', outline:'none', zIndex:'1000',
-            padding:'4px 8px', minWidth:'4em', resize:'none', overflow:'hidden', whiteSpace:'pre',
+            padding:`${4*sizeUnit}px ${8*sizeUnit}px`, minWidth:'4em', resize:'none', overflow:'hidden', whiteSpace:'pre',
             willChange: 'transform'
         });
         container.appendChild(input);
         const msr = document.createElement('span');
-        msr.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${getScaledFontSize()}px Inter,sans-serif;padding:4px 8px;left:-9999px;top:-9999px;`;
+        msr.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${getScaledFontSize()}px/1.2 Inter,sans-serif;padding:${4*sizeUnit}px ${8*sizeUnit}px;left:-9999px;top:-9999px;`;
         document.body.appendChild(msr);
         function resize() {
             const lines = input.value ? input.value.split('\n') : ['\u00A0'];
             let maxW = 0;
             lines.forEach(l => { msr.textContent = l||'\u00A0'; maxW = Math.max(maxW, msr.offsetWidth); });
-            input.style.width = (maxW+24)+'px';
+            input.style.width = (maxW+24*sizeUnit)+'px';
             input.style.height = 'auto';
-            input.style.height = input.scrollHeight+'px';
+            input.style.height = (input.scrollHeight+4*sizeUnit)+'px';
         }
-        setTimeout(() => { input.focus(); resize(); }, 10);
+        input.focus(); // タップ操作の中で呼ばないとスマホのキーボードが出ないことがある
+        setTimeout(() => { if (!done) { input.focus(); resize(); } }, 10);
         input.addEventListener('input', resize);
 
         let done = false;
@@ -719,10 +753,10 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         const updateSize = (newSize) => {
             if (done) return;
-            activeTextSize = newSize;
+            activeTextSize = newSize * sizeUnit;
             const fs = getScaledFontSize();
-            input.style.font = `${fs}px Inter,sans-serif`;
-            msr.style.font = `${fs}px Inter,sans-serif`;
+            input.style.font = `${fs}px/1.2 Inter,sans-serif`;
+            msr.style.font = `${fs}px/1.2 Inter,sans-serif`;
             resize();
             input.focus();
         };
@@ -733,7 +767,14 @@ document.addEventListener('DOMContentLoaded', () => {
             cleanup();
             if (val && val !== input.placeholder) {
                 // テキストをシェイプオブジェクトとして格納（移動可能）
-                shapes.push({ type:'text', text:val, x, y:y+activeTextSize*0.75, color:currentColor, fontSize:activeTextSize, size:activeTextSize/4 });
+                ctx.save();
+                ctx.font = `${activeTextSize}px Inter, sans-serif`;
+                const m = ctx.measureText('H');
+                ctx.restore();
+                const asc = m.fontBoundingBoxAscent || activeTextSize * 0.95;
+                const desc = m.fontBoundingBoxDescent || activeTextSize * 0.25;
+                const baseline = y + (activeTextSize * 1.2 - asc - desc) / 2 + asc;
+                shapes.push({ type:'text', text:val, x, y:baseline, color:currentColor, fontSize:activeTextSize, size:activeTextSize/4 });
                 shapesCacheValid = false;
                 composite(); saveUndoState();
             }
@@ -807,12 +848,14 @@ document.addEventListener('DOMContentLoaded', () => {
             if (e.button !== 0) return;
         }
 
+        if (!pageReady) return;
         if (currentTool === 'text') { addTextInput(pos.x, pos.y); return; }
         if (currentTool === 'fill') { fillShapeAt(pos.x, pos.y); return; }
         if (currentTool === 'move') {
             const hit = hitTest(pos.x, pos.y);
             const prevSelected = selectedShape;
             selectedShape = hit || null; isDragging = !!hit; hasMovedShape = false;
+            dragOrigin = hit ? {...hit} : null;
             dragStartX = pos.x; dragStartY = pos.y;
             canvas.style.cursor = hit ? 'grabbing' : 'default';
             // 選択状態が変わったらキャッシュ無効化（選択シェイプはキャッシュ対象外のため）
@@ -903,9 +946,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const rh = Math.abs(h);
         if (rw > 0 || rh > 0) {
             if (rw > 0 && rh > 0) {
-                return { type: 'rect', x: rx, y: ry, w: rw, h: rh, color: currentColor, size: currentSize, fill: false };
+                return { type: 'rect', x: rx, y: ry, w: rw, h: rh, color: currentColor, size: penSize(), fill: false };
             } else {
-                return { type: 'line', x1: x1, y1: y1, x2: x2, y2: y2, color: currentColor, size: currentSize };
+                return { type: 'line', x1: x1, y1: y1, x2: x2, y2: y2, color: currentColor, size: penSize() };
             }
         }
         return null;
@@ -921,7 +964,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const aw = Math.abs(w), ah = Math.abs(h);
         if (aw < 2 || ah < 2) return null;
         return { type: 'circle', x: w < 0 ? x1 + w : x1, y: h < 0 ? y1 + h : y1, w: aw, h: ah,
-                 color: currentColor, size: currentSize, fill: false };
+                 color: currentColor, size: penSize(), fill: false };
     }
 
     // 四角形または直線（水平線/垂直線）を自動判別してシェイプを生成
@@ -937,7 +980,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Altキーまたは直線固定モードなら直線（マグネット吸着 / 45°制限を使う）
         if (isAlt || rectSubMode === 'line') {
             const mag = getLineEndPoint(startX, startY, px, py, false, isShift);
-            return { type: 'line', x1: startX, y1: startY, x2: mag.x, y2: mag.y, color: currentColor, size: currentSize };
+            return { type: 'line', x1: startX, y1: startY, x2: mag.x, y2: mag.y, color: currentColor, size: penSize() };
         }
 
         // 四角固定モードなら四角形（吸着なし）
@@ -958,12 +1001,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isMagnetEnabled) {
             // 1. 横に引いていて縦のブレがごく小さい場合 → 水平線（直線）
             if (rawDy < RECT_LOCK_THRESHOLD && rawDx > 18) {
-                return { type: 'line', x1: startX, y1: startY, x2: px, y2: startY, color: currentColor, size: currentSize };
+                return { type: 'line', x1: startX, y1: startY, x2: px, y2: startY, color: currentColor, size: penSize() };
             }
 
             // 2. 縦に引いていて横のブレがごく小さい場合 → 垂直線（直線）
             if (rawDx < RECT_LOCK_THRESHOLD && rawDy > 18) {
-                return { type: 'line', x1: startX, y1: startY, x2: startX, y2: py, color: currentColor, size: currentSize };
+                return { type: 'line', x1: startX, y1: startY, x2: startX, y2: py, color: currentColor, size: penSize() };
             }
         }
 
@@ -1017,10 +1060,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // プレビュー描画は rAF でスロットル
         if (currentTool === 'pencil') {
-            schedulePreview({ type:'pencil', points:currentPath, color:currentColor, size:currentSize });
+            schedulePreview({ type:'pencil', points:currentPath, color:currentColor, size: penSize() });
         } else if (currentTool === 'line') {
             const mag = getLineEndPoint(startX, startY, pos.x, pos.y, true, e.shiftKey);
-            schedulePreview({ type:'line', x1:startX, y1:startY, x2:mag.x, y2:mag.y, color:currentColor, size:currentSize });
+            schedulePreview({ type:'line', x1:startX, y1:startY, x2:mag.x, y2:mag.y, color:currentColor, size: penSize() });
         } else if (currentTool === 'rect') {
             const shape = getRectOrLineShape(pos.x, pos.y, e.altKey, e.shiftKey);
             if (shape) schedulePreview(shape);
@@ -1049,8 +1092,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!isDrawing) return;
         isDrawing = false;
         if (currentTool === 'pencil') {
+            // タップだけの時は点を打つ
+            if (currentPath.length === 1) currentPath.push({ x: currentPath[0].x + 0.01, y: currentPath[0].y });
             if (currentPath.length >= 2) {
-                shapes.push({ type:'pencil', points:[...currentPath], color:currentColor, size:currentSize });
+                shapes.push({ type:'pencil', points:[...currentPath], color:currentColor, size: penSize() });
                 shapesCacheValid = false;
                 composite(); saveUndoState();
             } else {
@@ -1060,7 +1105,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (currentTool === 'line') {
             const mag = getLineEndPoint(startX, startY, lastPos.x, lastPos.y, true, lastKeyModifiers.shift);
             if (mag.x !== startX || mag.y !== startY) {
-                shapes.push({ type:'line', x1:startX, y1:startY, x2:mag.x, y2:mag.y, color:currentColor, size:currentSize });
+                shapes.push({ type:'line', x1:startX, y1:startY, x2:mag.x, y2:mag.y, color:currentColor, size: penSize() });
                 shapesCacheValid = false;
                 composite(); saveUndoState();
             } else {
@@ -1088,17 +1133,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // === Image / Save / Clear ===
-    // 複数画像: pages[i] = { file, state }  state は離脱時に保存(描画内容など)
+    // 複数画像: pages[i] = { file, state }  state は離脱時に保存(描画内容など。画素データは持たない)
     let pages = [], pageIdx = -1, pageLoadSeq = 0;
     function stashCurrentPage() {
         if (activeTextCommit) activeTextCommit();
         const pg = pages[pageIdx]; if (!pg || !backgroundImage) return;
         pg.state = {
             img: backgroundImage, w: canvas.width, h: canvas.height, bgOpacity,
-            base: cloneID(baseCtx.getImageData(0, 0, baseCanvas.width, baseCanvas.height)),
-            baseVer: baseVersion,
-            lastBase: lastBaseImageData,
-            shapes, undoStack, edited: editedSinceSave
+            sizeUnit, shapes, undoStack, redoStack, edited: editedSinceSave
         };
     }
     function updatePagerUI() {
@@ -1122,16 +1164,17 @@ document.addEventListener('DOMContentLoaded', () => {
         pageIdx = i;
         const pg = pages[i];
         updatePagerUI();
+        showPageMessage('');
         if (pg.state) {
             pageLoadSeq++;
             const st = pg.state;
             backgroundImage = st.img; bgOpacity = st.bgOpacity; updateOpacityUI();
             canvas.width = baseCanvas.width = shapesCache.width = st.w;
             canvas.height = baseCanvas.height = shapesCache.height = st.h;
-            baseCtx.putImageData(cloneID(st.base), 0, 0);
-            baseVersion = st.baseVer !== undefined ? st.baseVer : baseVersion + 1;
-            lastBaseImageData = st.lastBase || cloneID(st.base);
-            shapes = st.shapes; undoStack = st.undoStack; editedSinceSave = !!st.edited; selectedShape = null; currentPath = [];
+            baseCtx.drawImage(st.img, 0, 0, st.w, st.h);
+            sizeUnit = st.sizeUnit;
+            pageReady = true;
+            shapes = st.shapes; undoStack = st.undoStack; redoStack = st.redoStack; editedSinceSave = !!st.edited; selectedShape = null; currentPath = [];
             fitToScreen();
             shapesCacheValid = false;
             updateUndoBtn();
@@ -1140,38 +1183,60 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         const seq = ++pageLoadSeq;
+        // 読み込みが終わるまで編集不可にし、前のページのデータと切り離す
+        pageReady = false;
         backgroundImage = null;
-        const reader = new FileReader();
-        reader.onload = ev => {
-            if (seq !== pageLoadSeq) return;
-            const img = new Image();
-            img.onload = () => {
-                if (seq !== pageLoadSeq) return;
-                backgroundImage = img;
-                bgOpacity = 1.0;
-                updateOpacityUI();
+        shapes = []; selectedShape = null; currentPath = [];
+        undoStack = []; redoStack = []; editedSinceSave = false;
+        isDrawing = false; isDragging = false;
+        shapesCacheValid = false;
+        toggleOpacityPopup(false);
+        updateOpacityUI();
+        updateUndoBtn();
 
-                const MAX = 3000;
-                let w = img.width, h = img.height;
-                if (w>MAX){h*=MAX/w;w=MAX;} if (h>MAX){w*=MAX/h;h=MAX;}
-                canvas.width = baseCanvas.width = shapesCache.width = Math.round(w);
-                canvas.height = baseCanvas.height = shapesCache.height = Math.round(h);
-                baseCtx.drawImage(img, 0, 0, Math.round(w), Math.round(h));
-                shapes = []; selectedShape = null; currentPath = [];
-                // ビューを画面サイズに合わせてリセット＆自動フィット
-                fitToScreen();
-                shapesCacheValid = false;
-                undoStack = [];
-                updateBaseSnapshot();
-                saveUndoState();
-                editedSinceSave = false; // 読み込み直後は未編集
-                composite();
-                dropZone.classList.add('hidden');
-            };
-            img.src = ev.target.result;
+        if (!pg.url) pg.url = URL.createObjectURL(pg.file);
+        const img = new Image();
+        img.onload = () => {
+            if (seq !== pageLoadSeq) return;
+            if (!img.width || !img.height) { img.onerror(); return; }
+            const MAX = 3000;
+            const ratio = Math.min(1, MAX / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * ratio));
+            const h = Math.max(1, Math.round(img.height * ratio));
+            backgroundImage = img;
+            pageReady = true;
+            bgOpacity = 1.0;
+            updateOpacityUI();
+            canvas.width = baseCanvas.width = shapesCache.width = w;
+            canvas.height = baseCanvas.height = shapesCache.height = h;
+            baseCtx.drawImage(img, 0, 0, w, h);
+            // ビューを画面サイズに合わせてリセット＆自動フィット
+            fitToScreen();
+            sizeUnit = Math.max(1, 0.35 / viewScale);
+            saveUndoState();
+            editedSinceSave = false; // 読み込み直後は未編集
+            composite();
+            dropZone.classList.add('hidden');
+            if (ratio < 1) showStatus(`${img.width}×${img.height} → ${w}×${h} に縮小して開きました`, 5000);
         };
-        reader.readAsDataURL(pg.file);
+        img.onerror = () => {
+            if (seq !== pageLoadSeq) return;
+            bgOpacity = 1.0;
+            baseCtx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+            composite();
+            dropZone.classList.add('hidden');
+            showPageMessage(`読み込めない画像です: ${pg.file.name}`);
+        };
+        img.src = pg.url;
     }
+
+    // 画像を開かずに白紙から描き始める
+    function startBlank() {
+        dropZone.classList.add('hidden');
+        // 白紙に白では見えないので黒に切り替える
+        if (currentColor === '#ffffff') document.querySelector('.color-btn[data-color="#1e1e1e"]').click();
+    }
+
     // 未保存の編集があるか（全ページ + 入力途中のテキスト）
     function hasUnsavedEdits() {
         const input = document.getElementById('temp-text-input');
@@ -1192,12 +1257,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!list.length) return;
         if (hasUnsavedEdits() && !confirm('保存していない編集があります。破棄して新しい画像を開きますか？')) return;
         list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-        stashCurrentPage();
+        if (activeTextCommit) activeTextCommit();
+        pages.forEach(pg => { if (pg.url) URL.revokeObjectURL(pg.url); });
         pages = list.map(file => ({ file, state: null }));
         pageIdx = -1;
         showPage(0);
     }
     function saveImage() {
+        if (!pageReady) { showStatus('保存できる画像がありません', 2500); return; }
         if (activeTextCommit) activeTextCommit();
         const prevSelected = selectedShape;
         if (prevSelected) {
@@ -1218,6 +1285,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function clearCanvas() {
+        if (!pageReady) return;
         if (!confirm('キャンバスをクリアしますか？')) return;
         if (activeTextCommit) activeTextCommit();
         shapes = []; selectedShape = null; currentPath = [];
@@ -1293,7 +1361,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (textSizeIcon) {
             textSizeIcon.style.color = currentColor;
             // 黒などの暗色選択時も背景に埋もれないよう薄い輪郭を付ける
-            textSizeIcon.style.textShadow = isDark ? '0 0 3px rgba(255, 255, 255, 0.75)' : 'none';
+            textSizeIcon.style.filter = isDark ? 'drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.9))' : 'none';
         }
         if (brushPreviewDot) {
             brushPreviewDot.style.backgroundColor = currentColor;
@@ -1331,7 +1399,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function setTextSize(newSize) {
         currentTextSize = Math.max(8, Math.min(120, newSize));
-        localStorage.setItem('paint-text-size', String(currentTextSize));
+        store.set('paint-text-size', String(currentTextSize));
         updateTextSizeUI();
         if (activeTextUpdateSize) activeTextUpdateSize(currentTextSize);
     }
@@ -1348,7 +1416,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnMagnet.classList.toggle('active', isMagnetEnabled);
         btnMagnet.addEventListener('click', () => {
             isMagnetEnabled = !isMagnetEnabled;
-            localStorage.setItem('paint-magnet', isMagnetEnabled ? '1' : '0');
+            store.set('paint-magnet', isMagnetEnabled ? '1' : '0');
             btnMagnet.classList.toggle('active', isMagnetEnabled);
         });
     }
@@ -1477,6 +1545,8 @@ document.addEventListener('DOMContentLoaded', () => {
     btnSave.addEventListener('click', saveImage);
     btnClear.addEventListener('click', clearCanvas);
     if (btnUndo) btnUndo.addEventListener('click', undo);
+    if (btnRedo) btnRedo.addEventListener('click', redo);
+    if (btnDeleteShape) btnDeleteShape.addEventListener('click', deleteSelected);
     if (btnGrid) btnGrid.addEventListener('click', () => setGridVisible(!showGrid));
     setGridVisible(showGrid);
 
@@ -1494,17 +1564,19 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             undo();
         }
+        // Ctrl+Y / Ctrl+Shift+Z でやり直し
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) {
+            e.preventDefault();
+            redo();
+        }
         if ((e.key === 'Delete' || e.key === 'Backspace') && selectedShape && currentTool === 'move') {
             e.preventDefault();
-            shapes = shapes.filter(s => s !== selectedShape);
-            selectedShape = null;
-            shapesCacheValid = false;
-            composite(); saveUndoState();
+            deleteSelected();
         }
     });
 
     // Drag & Drop
-    window.addEventListener('dragover', e => { e.preventDefault(); if (!backgroundImage) dropZone.classList.remove('hidden'); });
+    window.addEventListener('dragover', e => { e.preventDefault(); });
     window.addEventListener('drop', e => { 
         e.preventDefault(); 
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
@@ -1515,6 +1587,9 @@ document.addEventListener('DOMContentLoaded', () => {
         e.stopPropagation();
         imageInput.click(); 
     });
+
+    const btnBlank = document.getElementById('btn-blank');
+    if (btnBlank) btnBlank.addEventListener('click', e => { e.stopPropagation(); startBlank(); });
 
     // Mouse
     canvas.addEventListener('mousedown', startDraw);
@@ -1565,6 +1640,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Touch（1本指=描画/移動/余白パン、2本指=ピンチズーム＆パン） ---
     function onTouchStart(e) {
         if (e.target && e.target.id === 'temp-text-input') return;
+        if (e.target.closest && e.target.closest('.delete-shape-btn')) return;
         if (dropZone && !dropZone.classList.contains('hidden') && dropZone.contains(e.target)) return;
 
         stopMomentum();
@@ -1588,6 +1664,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (hit) {
                     const prevSelected = selectedShape;
                     selectedShape = hit; isDragging = true; hasMovedShape = false;
+                    dragOrigin = {...hit};
                     dragStartX = pos.x; dragStartY = pos.y;
                     canvas.style.cursor = 'grabbing';
                     if (prevSelected !== selectedShape) shapesCacheValid = false;
@@ -1605,9 +1682,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // 描画ツールの場合:
             // キャンバス内（かつドロップゾーン非表示）なら描画開始、余白（キャンバス外）ならパンを開始
-            if (isInsideCanvas && (!dropZone || dropZone.classList.contains('hidden'))) {
+            if (isInsideCanvas && pageReady && (!dropZone || dropZone.classList.contains('hidden'))) {
                 e.preventDefault();
-                startDraw(e);
+                if (currentTool === 'fill' || currentTool === 'text') {
+                    // 2本指ズームの1本目かもしれないので、指を離すまで実行しない
+                    pendingTap = { x: t.clientX, y: t.clientY };
+                } else {
+                    startDraw(e);
+                }
             } else {
                 // 余白を触った場合は描画せずパン
                 e.preventDefault();
@@ -1624,7 +1706,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 currentPath = [];
                 composite(); // 未確定のプレビュー線を消去
             }
-            isPanning = false; isDragging = false;
+            pendingTap = null;
+            if (isDragging && hasMovedShape && selectedShape && dragOrigin) {
+                // 移動中に2本指操作になったら、移動前の位置に戻す
+                Object.assign(selectedShape, dragOrigin);
+                composite();
+            }
+            isPanning = false; isDragging = false; hasMovedShape = false;
         }
     }
 
@@ -1639,6 +1727,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // キャンバス操作中や2本指ピンチ時はブラウザデフォルトのスクロール・ピンチズーム・pull-to-refreshをブロック
         if (e.cancelable) e.preventDefault();
+        if (pendingTap && e.touches.length === 1 &&
+            Math.hypot(e.touches[0].clientX - pendingTap.x, e.touches[0].clientY - pendingTap.y) > 12) pendingTap = null;
         if (!isCanvasActive) return;
 
         if (e.touches.length === 1) {
@@ -1688,7 +1778,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 currentPath.push(pos);
                 lastPos = pos;
-                schedulePreview({ type:'pencil', points:currentPath, color:currentColor, size:currentSize });
+                schedulePreview({ type:'pencil', points:currentPath, color:currentColor, size: penSize() });
             } else if (isDrawing) {
                 draw(e);
             }
@@ -1701,7 +1791,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // 指の距離比から新しいスケールを計算（ブレなくスムーズに吸い付く）
             const scaleFactor = d / lastPinchDistance;
             const oldS = viewScale;
-            const newScale = Math.max(0.1, Math.min(8.0, oldS * scaleFactor));
+            const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldS * scaleFactor));
             
             // ズーム中心(c.x, c.y)を固定したままスケール変化と中心移動を同時に適用
             const container = document.getElementById('canvas-container');
@@ -1734,6 +1824,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.touches.length === 0) { 
             isPanning = false; 
             stopDraw(); 
+            const tap = pendingTap;
+            pendingTap = null;
+            if (tap && e.type === 'touchend' && pageReady) {
+                const pos = clientToCanvas(tap.x, tap.y);
+                if (currentTool === 'fill') fillShapeAt(pos.x, pos.y);
+                else if (currentTool === 'text') addTextInput(pos.x, pos.y);
+            }
         }
     }
 
@@ -1861,8 +1958,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }, { passive: false });
     });
 
-    // Mobile check
-    function checkMobile() { document.body.classList.toggle('mobile-view', window.innerWidth <= 768); }
-    window.addEventListener('resize', checkMobile);
-    checkMobile();
+    window.addEventListener('resize', handleAreaResize);
+
+    // Webフォントが後から届いた時に、描画済みの文字へ反映する
+    if (document.fonts && document.fonts.addEventListener) {
+        document.fonts.addEventListener('loadingdone', () => {
+            if (!shapes.some(s => s.type === 'text')) return;
+            shapesCacheValid = false;
+            composite();
+        });
+    }
 });

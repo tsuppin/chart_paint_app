@@ -302,7 +302,7 @@ section { display: flex; flex-direction: row; align-items: center; gap: 0.8rem; 
 .grid-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
 .grid-canvas.hidden { display: none; }
 
-.drop-zone-overlay { position: absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.6); pointer-events:auto; cursor: pointer; }
+.drop-zone-overlay { position: absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:1.2rem; background:rgba(0,0,0,0.6); pointer-events:auto; cursor: pointer; }
 .drop-zone-overlay.hidden { display: none; }
 
 /* ===== スマホ縦画面用 ===== */
@@ -468,3 +468,17 @@ section { display: flex; flex-direction: row; align-items: center; gap: 0.8rem; 
     .toggle-pill-btn { height: 26px; padding: 0 0.5rem; font-size: 0.68rem; border-radius: 6px; gap: 0.25rem; }
     .pill-svg-icon { width: 12px; height: 12px; }
 }
+
+/* インライン SVG アイコン */
+.ico { height: 1em; width: auto; flex-shrink: 0; vertical-align: -0.125em; }
+
+/* 白紙で始めるボタン */
+.blank-btn { padding: 0.7rem 1.4rem; font-size: 1rem; color: #fff; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.45); border-radius: 8px; cursor: pointer; }
+
+/* 読み込み失敗メッセージ */
+.page-message { position: absolute; top: 40%; left: 1rem; right: 1rem; z-index: 90; text-align: center; color: #ff8080; font-size: 0.9rem; overflow-wrap: anywhere; pointer-events: none; }
+.page-message.hidden { display: none; }
+
+/* 選択中の図形を消すボタン（移動ツールで選択した時だけ表示） */
+.delete-shape-btn { position: absolute; right: 16px; bottom: 16px; z-index: 100; height: 44px; padding: 0 1.1rem; display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: #fff; background: #c0392b; border: 1px solid #ff4d4d; border-radius: 22px; cursor: pointer; }
+.delete-shape-btn.hidden { display: none; }

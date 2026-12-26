@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>paint</title>
     <meta name="description" content="画像のアップロード、ペイント、保存ができるモダンで多機能なキャンバスアプリ。">
-    <link rel="stylesheet" href="paint_styles.css?v=16">
+    <link rel="stylesheet" href="paint_styles.css?v=17">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+    <!-- アイコン: Font Awesome Free 6.4.0 (https://fontawesome.com) CC BY 4.0 / Copyright 2023 Fonticons, Inc. -->
     <div class="app-container">
         <aside class="sidebar glass">
             <!-- 1段目: 描画ツール + カラーパレット -->
@@ -17,25 +17,25 @@
                 <section class="tool-section">
                     <div class="tool-grid">
                         <button id="btn-pencil" class="tool-btn active" title="フリーハンド">
-                            <i class="fas fa-pencil-alt"></i>
+                            <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M410.3 231l11.3-11.3-33.9-33.9-62.1-62.1L291.7 89.8l-11.3 11.3-22.6 22.6L58.6 322.9c-10.4 10.4-18 23.3-22.2 37.4L1 480.7c-2.5 8.4-.2 17.5 6.1 23.7s15.3 8.5 23.7 6.1l120.3-35.4c14.1-4.2 27-11.8 37.4-22.2L387.7 253.7 410.3 231zM160 399.4l-9.1 22.7c-4 3.1-8.5 5.4-13.3 6.9L59.4 452l23-78.1c1.4-4.9 3.8-9.4 6.9-13.3l22.7-9.1v32c0 8.8 7.2 16 16 16h32zM362.7 18.7L348.3 33.2 325.7 55.8 314.3 67.1l33.9 33.9 62.1 62.1 33.9 33.9 11.3-11.3 22.6-22.6 14.5-14.5c25-25 25-65.5 0-90.5L453.3 18.7c-25-25-65.5-25-90.5 0zm-47.4 168l-144 144c-6.2 6.2-16.4 6.2-22.6 0s-6.2-16.4 0-22.6l144-144c6.2-6.2 16.4-6.2 22.6 0s6.2 16.4 0 22.6z"/></svg>
                         </button>
                         <button id="btn-line" class="tool-btn" title="直線 (弱めマグネット)">
-                            <i class="fas fa-minus"></i>
+                            <svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M432 256c0 17.7-14.3 32-32 32L48 288c-17.7 0-32-14.3-32-32s14.3-32 32-32l352 0c17.7 0 32 14.3 32 32z"/></svg>
                         </button>
                         <button id="btn-rect" class="tool-btn" title="四角 / 線 (斜め対応・弱めマグネット)">
-                            <i class="far fa-square"></i>
+                            <svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M384 80c8.8 0 16 7.2 16 16V416c0 8.8-7.2 16-16 16H64c-8.8 0-16-7.2-16-16V96c0-8.8 7.2-16 16-16H384zM64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64z"/></svg>
                         </button>
                         <button id="btn-circle" class="tool-btn" title="円">
-                            <i class="far fa-circle"></i>
+                            <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M464 256A208 208 0 1 0 48 256a208 208 0 1 0 416 0zM0 256a256 256 0 1 1 512 0A256 256 0 1 1 0 256z"/></svg>
                         </button>
                         <button id="btn-fill" class="tool-btn" title="塗りつぶし (四角・円をクリック)">
-                            <i class="fas fa-fill-drip"></i>
+                            <svg class="ico" viewBox="0 0 576 512" fill="currentColor" aria-hidden="true"><path d="M41.4 9.4C53.9-3.1 74.1-3.1 86.6 9.4L168 90.7l53.1-53.1c28.1-28.1 73.7-28.1 101.8 0L474.3 189.1c28.1 28.1 28.1 73.7 0 101.8L283.9 481.4c-37.5 37.5-98.3 37.5-135.8 0L30.6 363.9c-37.5-37.5-37.5-98.3 0-135.8L122.7 136 41.4 54.6c-12.5-12.5-12.5-32.8 0-45.3zm176 221.3L168 181.3 75.9 273.4c-4.2 4.2-7 9.3-8.4 14.6H386.7l42.3-42.3c3.1-3.1 3.1-8.2 0-11.3L277.7 82.9c-3.1-3.1-8.2-3.1-11.3 0L213.3 136l49.4 49.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0zM512 512c-35.3 0-64-28.7-64-64c0-25.2 32.6-79.6 51.2-108.7c6-9.4 19.5-9.4 25.5 0C543.4 368.4 576 422.8 576 448c0 35.3-28.7 64-64 64z"/></svg>
                         </button>
                         <button id="btn-text" class="tool-btn" title="テキスト">
-                            <i class="fas fa-font"></i>
+                            <svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M254 52.8C249.3 40.3 237.3 32 224 32s-25.3 8.3-30 20.8L57.8 416H32c-17.7 0-32 14.3-32 32s14.3 32 32 32h96c17.7 0 32-14.3 32-32s-14.3-32-32-32h-1.8l18-48H303.8l18 48H320c-17.7 0-32 14.3-32 32s14.3 32 32 32h96c17.7 0 32-14.3 32-32s-14.3-32-32-32H390.2L254 52.8zM279.8 304H168.2L224 155.1 279.8 304z"/></svg>
                         </button>
-                        <button id="btn-move" class="tool-btn" title="移動 (削除: Delete)">
-                            <i class="fas fa-arrows-alt"></i>
+                        <button id="btn-move" class="tool-btn" title="移動 (選択して削除: Delete)">
+                            <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M278.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-64 64c-9.2 9.2-11.9 22.9-6.9 34.9s16.6 19.8 29.6 19.8h32v96H128V192c0-12.9-7.8-24.6-19.8-29.6s-25.7-2.2-34.9 6.9l-64 64c-12.5 12.5-12.5 32.8 0 45.3l64 64c9.2 9.2 22.9 11.9 34.9 6.9s19.8-16.6 19.8-29.6V288h96v96H192c-12.9 0-24.6 7.8-29.6 19.8s-2.2 25.7 6.9 34.9l64 64c12.5 12.5 32.8 12.5 45.3 0l64-64c9.2-9.2 11.9-22.9 6.9-34.9s-16.6-19.8-29.6-19.8H288V288h96v32c0 12.9 7.8 24.6 19.8 29.6s25.7 2.2 34.9-6.9l64-64c12.5-12.5 12.5-32.8 0-45.3l-64-64c-9.2-9.2-22.9-11.9-34.9-6.9s-19.8 16.6-19.8 29.6v32H288V128h32c12.9 0 24.6-7.8 29.6-19.8s2.2-25.7-6.9-34.9l-64-64z"/></svg>
                         </button>
                     </div>
                 </section>
@@ -61,25 +61,28 @@
                     <input type="file" id="image-upload" accept="image/*" multiple hidden>
                     <input type="file" id="folder-upload" accept="image/*" webkitdirectory multiple hidden>
                     <span id="upload-filename" class="upload-filename" title=""></span>
-                    <button id="btn-folder" class="action-btn upload-btn" title="フォルダを選択"><i class="fas fa-folder-open"></i></button>
+                    <button id="btn-folder" class="action-btn upload-btn" title="フォルダを選択"><svg class="ico" viewBox="0 0 576 512" fill="currentColor" aria-hidden="true"><path d="M88.7 223.8L0 375.8V96C0 60.7 28.7 32 64 32H181.5c17 0 33.3 6.7 45.3 18.7l26.5 26.5c12 12 28.3 18.7 45.3 18.7H416c35.3 0 64 28.7 64 64v32H144c-22.8 0-43.8 12.1-55.3 31.8zm27.6 16.1C122.1 230 132.6 224 144 224H544c11.5 0 22 6.1 27.7 16.1s5.7 22.2-.1 32.1l-112 192C453.9 474 443.4 480 432 480H32c-11.5 0-22-6.1-27.7-16.1s-5.7-22.2 .1-32.1l112-192z"/></svg></button>
                     <button id="btn-upload" class="action-btn upload-btn" title="画像をアップロード">
-                        <i class="fas fa-image"></i> 画像
+                        <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M0 96C0 60.7 28.7 32 64 32H448c35.3 0 64 28.7 64 64V416c0 35.3-28.7 64-64 64H64c-35.3 0-64-28.7-64-64V96zM323.8 202.5c-4.5-6.6-11.9-10.5-19.8-10.5s-15.4 3.9-19.8 10.5l-87 127.6L170.7 297c-4.6-5.7-11.5-9-18.7-9s-14.2 3.3-18.7 9l-64 80c-5.8 7.2-6.9 17.1-2.9 25.4s12.4 13.6 21.6 13.6h96 32H424c8.9 0 17.1-4.9 21.2-12.8s3.6-17.4-1.4-24.7l-120-176zM112 192a48 48 0 1 0 0-96 48 48 0 1 0 0 96z"/></svg> 画像
                     </button>
-                    <div id="image-pager" class="image-pager hidden"><button id="btn-page-prev" class="action-btn" title="前の画像"><i class="fas fa-chevron-left"></i></button><span id="pager-label">1/1</span><button id="btn-page-next" class="action-btn" title="次の画像"><i class="fas fa-chevron-right"></i></button></div>
+                    <div id="image-pager" class="image-pager hidden"><button id="btn-page-prev" class="action-btn" title="前の画像"><svg class="ico" viewBox="0 0 320 512" fill="currentColor" aria-hidden="true"><path d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"/></svg></button><span id="pager-label">1/1</span><button id="btn-page-next" class="action-btn" title="次の画像"><svg class="ico" viewBox="0 0 320 512" fill="currentColor" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg></button></div>
                     <button id="btn-opacity" class="action-btn opacity-btn" title="画像の透過度を変更 (タップ: 切替 / 長押し: 詳細)" disabled>
-                        <i class="fas fa-circle-half-stroke"></i> <span class="btn-text-label">透過</span> <span id="opacity-val">100%</span>
+                        <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M448 256c0-106-86-192-192-192V448c106 0 192-86 192-192zM0 256a256 256 0 1 1 512 0A256 256 0 1 1 0 256z"/></svg> <span class="btn-text-label">透過</span> <span id="opacity-val">100%</span>
                     </button>
                     <button id="btn-save" class="action-btn save-btn" title="保存する">
-                        <i class="fas fa-download"></i> 保存
+                        <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M288 32c0-17.7-14.3-32-32-32s-32 14.3-32 32V274.7l-73.4-73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l128 128c12.5 12.5 32.8 12.5 45.3 0l128-128c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L288 274.7V32zM64 352c-35.3 0-64 28.7-64 64v32c0 35.3 28.7 64 64 64H448c35.3 0 64-28.7 64-64V416c0-35.3-28.7-64-64-64H346.5l-45.3 45.3c-25 25-65.5 25-90.5 0L165.5 352H64zm368 56a24 24 0 1 1 0 48 24 24 0 1 1 0-48z"/></svg> 保存
                     </button>
                     <button id="btn-grid" class="action-btn grid-btn" title="グリッド表示の切替 (G)">
-                        <i class="fas fa-border-all"></i>
+                        <svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M384 96V224H256V96H384zm0 192V416H256V288H384zM192 224H64V96H192V224zM64 288H192V416H64V288zM64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64z"/></svg>
                     </button>
                     <button id="btn-undo" class="action-btn undo-btn" title="元に戻す (Ctrl+Z)" disabled>
-                        <i class="fas fa-undo"></i>
+                        <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M125.7 160H176c17.7 0 32 14.3 32 32s-14.3 32-32 32H48c-17.7 0-32-14.3-32-32V64c0-17.7 14.3-32 32-32s32 14.3 32 32v51.2L97.6 97.6c87.5-87.5 229.3-87.5 316.8 0s87.5 229.3 0 316.8s-229.3 87.5-316.8 0c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0c62.5 62.5 163.8 62.5 226.3 0s62.5-163.8 0-226.3s-163.8-62.5-226.3 0L125.7 160z"/></svg>
+                    </button>
+                    <button id="btn-redo" class="action-btn undo-btn" title="やり直す (Ctrl+Y)" disabled>
+                        <svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M386.3 160H336c-17.7 0-32 14.3-32 32s14.3 32 32 32H464c17.7 0 32-14.3 32-32V64c0-17.7-14.3-32-32-32s-32 14.3-32 32v51.2L414.4 97.6c-87.5-87.5-229.3-87.5-316.8 0s-87.5 229.3 0 316.8s229.3 87.5 316.8 0c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0c-62.5 62.5-163.8 62.5-226.3 0s-62.5-163.8 0-226.3s163.8-62.5 226.3 0L386.3 160z"/></svg>
                     </button>
                     <button id="btn-clear" class="action-btn clear-btn" title="クリア">
-                        <i class="fas fa-trash"></i>
+                        <svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M135.2 17.7L128 32H32C14.3 32 0 46.3 0 64S14.3 96 32 96H416c17.7 0 32-14.3 32-32s-14.3-32-32-32H320l-7.2-14.3C307.4 6.8 296.3 0 284.2 0H163.8c-12.1 0-23.2 6.8-28.6 17.7zM416 128H32L53.2 467c1.6 25.3 22.6 45 47.9 45H346.9c25.3 0 46.3-19.7 47.9-45L416 128z"/></svg>
                     </button>
                 </section>
             </div>
@@ -87,19 +90,19 @@
             <!-- 3段目: 画像サイズ(拡大縮小) + 線の太さ + 45°/正 + 吸着 + 文字サイズ -->
             <div class="toolbar-row">
                 <section class="brush-section zoom-section">
-                    <button id="btn-zoom-dec" class="size-adj-btn" title="画像を小さく"><i class="fas fa-minus"></i></button>
+                    <button id="btn-zoom-dec" class="size-adj-btn" title="画像を小さく"><svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M432 256c0 17.7-14.3 32-32 32L48 288c-17.7 0-32-14.3-32-32s14.3-32 32-32l352 0c17.7 0 32 14.3 32 32z"/></svg></button>
                     <span id="zoom-val" class="size-val" title="画像の表示倍率">100%</span>
-                    <button id="btn-zoom-inc" class="size-adj-btn" title="画像を大きく"><i class="fas fa-plus"></i></button>
+                    <button id="btn-zoom-inc" class="size-adj-btn" title="画像を大きく"><svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M256 80c0-17.7-14.3-32-32-32s-32 14.3-32 32V224H48c-17.7 0-32 14.3-32 32s14.3 32 32 32H192V432c0 17.7 14.3 32 32 32s32-14.3 32-32V288H400c17.7 0 32-14.3 32-32s-14.3-32-32-32H256V80z"/></svg></button>
                 </section>
 
                 <section class="brush-section stroke-section">
-                    <button id="btn-brush-dec" class="img-adj-btn" title="線を細く"><i class="fas fa-minus"></i></button>
+                    <button id="btn-brush-dec" class="img-adj-btn" title="線を細く"><svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M432 256c0 17.7-14.3 32-32 32L48 288c-17.7 0-32-14.3-32-32s14.3-32 32-32l352 0c17.7 0 32 14.3 32 32z"/></svg></button>
                     <div class="stroke-preview-wrap" title="線の太さ">
                         <span id="brush-preview-dot" class="stroke-preview-dot"></span>
                         <span id="brush-size-val" class="size-val">3px</span>
                     </div>
                     <input type="range" id="brush-size" min="1" max="50" value="3" title="ブラシの太さ" style="display:none;">
-                    <button id="btn-brush-inc" class="img-adj-btn" title="線を太く"><i class="fas fa-plus"></i></button>
+                    <button id="btn-brush-inc" class="img-adj-btn" title="線を太く"><svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M256 80c0-17.7-14.3-32-32-32s-32 14.3-32 32V224H48c-17.7 0-32 14.3-32 32s14.3 32 32 32H192V432c0 17.7 14.3 32 32 32s32-14.3 32-32V288H400c17.7 0 32-14.3 32-32s-14.3-32-32-32H256V80z"/></svg></button>
                 </section>
 
                 <section class="snap-toggle-section">
@@ -111,25 +114,25 @@
                         <span>45°/正</span>
                     </button>
                     <button id="btn-magnet" class="toggle-pill-btn active" title="水平・垂直・45°への吸着を切替">
-                        <i class="fas fa-magnet"></i>
+                        <svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M0 160v96C0 379.7 100.3 480 224 480s224-100.3 224-224V160H320v96c0 53-43 96-96 96s-96-43-96-96V160H0zm0-32H128V64c0-17.7-14.3-32-32-32H32C14.3 32 0 46.3 0 64v64zm320 0H448V64c0-17.7-14.3-32-32-32H352c-17.7 0-32 14.3-32 32v64z"/></svg>
                         <span>吸着</span>
                     </button>
                 </section>
 
                 <section class="brush-section text-size-section">
-                    <button id="btn-text-dec" class="img-adj-btn" title="文字を小さく"><i class="fas fa-minus"></i></button>
+                    <button id="btn-text-dec" class="img-adj-btn" title="文字を小さく"><svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M432 256c0 17.7-14.3 32-32 32L48 288c-17.7 0-32-14.3-32-32s14.3-32 32-32l352 0c17.7 0 32 14.3 32 32z"/></svg></button>
                     <div class="stroke-preview-wrap" title="文字の大きさ">
-                        <i class="fas fa-font text-size-icon"></i>
+                        <svg class="ico text-size-icon" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M254 52.8C249.3 40.3 237.3 32 224 32s-25.3 8.3-30 20.8L57.8 416H32c-17.7 0-32 14.3-32 32s14.3 32 32 32h96c17.7 0 32-14.3 32-32s-14.3-32-32-32h-1.8l18-48H303.8l18 48H320c-17.7 0-32 14.3-32 32s14.3 32 32 32h96c17.7 0 32-14.3 32-32s-14.3-32-32-32H390.2L254 52.8zM279.8 304H168.2L224 155.1 279.8 304z"/></svg>
                         <span id="text-size-val" class="size-val">24px</span>
                     </div>
-                    <button id="btn-text-inc" class="img-adj-btn" title="文字を大きく"><i class="fas fa-plus"></i></button>
+                    <button id="btn-text-inc" class="img-adj-btn" title="文字を大きく"><svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M256 80c0-17.7-14.3-32-32-32s-32 14.3-32 32V224H48c-17.7 0-32 14.3-32 32s14.3 32 32 32H192V432c0 17.7 14.3 32 32 32s32-14.3 32-32V288H400c17.7 0 32-14.3 32-32s-14.3-32-32-32H256V80z"/></svg></button>
                 </section>
             </div>
 
             <!-- 透過度微調整ポップアップ（長押しまたは詳細時） -->
             <div id="opacity-popup" class="opacity-popup hidden">
                 <div class="opacity-popup-header">
-                    <span><i class="fas fa-circle-half-stroke"></i> 画像の透過度 (10%刻み)</span>
+                    <span><svg class="ico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M448 256c0-106-86-192-192-192V448c106 0 192-86 192-192zM0 256a256 256 0 1 1 512 0A256 256 0 1 1 0 256z"/></svg> 画像の透過度 (10%刻み)</span>
                     <button id="btn-close-opacity" class="popup-close-btn" title="閉じる">&times;</button>
                 </div>
                 <div class="opacity-slider-row">
@@ -149,15 +152,18 @@
 
         <main class="canvas-area">
             <div class="tool-status" id="tool-status">Mode: Pencil</div>
+            <div id="page-message" class="page-message hidden" role="alert"></div>
+            <button type="button" id="btn-delete-shape" class="delete-shape-btn hidden" title="選択した図形を削除 (Delete)"><svg class="ico" viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M135.2 17.7L128 32H32C14.3 32 0 46.3 0 64S14.3 96 32 96H416c17.7 0 32-14.3 32-32s-14.3-32-32-32H320l-7.2-14.3C307.4 6.8 296.3 0 284.2 0H163.8c-12.1 0-23.2 6.8-28.6 17.7zM416 128H32L53.2 467c1.6 25.3 22.6 45 47.9 45H346.9c25.3 0 46.3-19.7 47.9-45L416 128z"/></svg> 削除</button>
             <div id="canvas-container" class="canvas-container">
                 <canvas id="main-canvas"></canvas><canvas id="grid-canvas" class="grid-canvas hidden"></canvas>
                 <div id="drop-zone" class="drop-zone-overlay">
-                    <p><i class="fas fa-cloud-upload-alt"></i> 画像をドラッグ＆ドロップまたはクリックでアップロード</p>
+                    <p><svg class="ico" viewBox="0 0 640 512" fill="currentColor" aria-hidden="true"><path d="M144 480C64.5 480 0 415.5 0 336c0-62.8 40.2-116.2 96.2-135.9c-.1-2.7-.2-5.4-.2-8.1c0-88.4 71.6-160 160-160c59.3 0 111 32.2 138.7 80.2C409.9 102 428.3 96 448 96c53 0 96 43 96 96c0 12.2-2.3 23.8-6.4 34.6C596 238.4 640 290.1 640 352c0 70.7-57.3 128-128 128H144zm79-217c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l39-39V392c0 13.3 10.7 24 24 24s24-10.7 24-24V257.9l39 39c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-80-80c-9.4-9.4-24.6-9.4-33.9 0l-80 80z"/></svg> 画像をドラッグ＆ドロップまたはクリックでアップロード</p>
+                    <button type="button" id="btn-blank" class="blank-btn">白紙に描く</button>
                 </div>
             </div>
         </main>
     </div>
 
-    <script src="script.js?v=35"></script>
+    <script src="script.js?v=36"></script>
 </body>
 </html>
